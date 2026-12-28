@@ -1,0 +1,37 @@
+{
+  "files": 100,
+  "runs": 5,
+  "versions": {
+    "pretty": "pretty 0.1.0",
+    "csharpier": "1.4.3"
+  },
+  "seconds": {
+    "pretty": [
+      0.02415546899999299,
+      0.008175350999977127,
+      0.005506329000013466,
+      0.0072591470000133995,
+      0.005943465999962427
+    ],
+    "csharpier": [
+      0.8188144110000053,
+      0.6325780909999708,
+      0.5299946499999919,
+      0.45752408499998864,
+      0.6987526129999537
+    ]
+  },
+  "median_seconds": {
+    "pretty": 0.0072591470000133995,
+    "csharpier": 0.6325780909999708
+  },
+  "warning": "MVP indentation only; not equivalent formatting coverage.",
+  "environment": {
+    "os": "Linux x86_64",
+    "logical_cpus": 9,
+    "rust": "1.101.0",
+    "dotnet_sdk": "10.0.405",
+    "runtime": "10.0.16",
+    "distribution": "native Pretty binary; installed CSharpier dotnet tool"
+  }
+}
