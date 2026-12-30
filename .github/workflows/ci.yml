@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,6 +17,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal
       - run: python scripts/test_architecture.py
       - run: python scripts/check_architecture.py
+      - run: python scripts/test_release_metadata.py
 
   native:
     strategy:
@@ -63,7 +65,7 @@ jobs:
             cp -R "$dir" "artifacts/native/${dir##*/native-}"
           done
       - run: dotnet pack dotnet/Pretty.Tool -c Release -o artifacts/packages
-      - run: python scripts/verify-package.py artifacts/packages/dotnet-pretty.0.1.0.nupkg
+      - run: python scripts/verify-package.py artifacts/packages/*.nupkg
       - uses: actions/upload-artifact@v4
         with:
           name: nuget-package

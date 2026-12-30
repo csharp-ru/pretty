@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from release_metadata import PACKAGE, package_version
+
 parser = argparse.ArgumentParser()
 parser.add_argument("feed", type=Path)
 args = parser.parse_args()
@@ -23,8 +25,8 @@ with tempfile.TemporaryDirectory() as directory:
     env["PATH"] = str(tools) + os.pathsep + env["PATH"]
     env["NUGET_PACKAGES"] = str(root / "packages")
     subprocess.run(
-        ["dotnet", "tool", "install", "dotnet-pretty", "--tool-path", str(tools),
-         "--version", "0.1.0", "--add-source", str(feed), "--configfile", str(config)],
+        ["dotnet", "tool", "install", PACKAGE, "--tool-path", str(tools),
+         "--version", package_version(), "--add-source", str(feed), "--configfile", str(config)],
         check=True, cwd=root, env=env,
     )
 
