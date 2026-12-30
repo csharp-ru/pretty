@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: python scripts/test_architecture.py
+      - run: python scripts/check_architecture.py
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, rid: linux-x64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15-intel, rid: osx-x64, target: x86_64-apple-darwin }
+          - { os: macos-15, rid: osx-arm64, target: aarch64-apple-darwin }
+          - { os: windows-2025, rid: win-x64, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, rid: win-arm64, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - run: rustup target add --toolchain stable ${{ matrix.target }}
+      - run: cargo +stable fmt --all -- --check
+      - run: cargo +stable clippy --workspace --all-targets --locked --target ${{ matrix.target }} -- -D warnings
+      - run: cargo +stable test --workspace --locked --target ${{ matrix.target }}
+      - run: cargo +stable build --release --locked --target ${{ matrix.target }}
+      - run: python scripts/stage-native.py ${{ matrix.rid }} --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.rid }}
+          path: artifacts/native/${{ matrix.rid }}
+          if-no-files-found: error
+
+  package:
+    needs: [native, architecture]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: artifacts/download
+      - name: Assemble native binaries
+        run: |
+          mkdir -p artifacts/native
+          for dir in artifacts/download/native-*; do
+            cp -R "$dir" "artifacts/native/${dir##*/native-}"
+          done
+      - run: dotnet pack dotnet/Pretty.Tool -c Release -o artifacts/packages
+      - run: python scripts/verify-package.py artifacts/packages/dotnet-pretty.0.1.0.nupkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget-package
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  smoke:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: nuget-package
+          path: artifacts/packages
+      - run: python scripts/smoke-package.py artifacts/packages
