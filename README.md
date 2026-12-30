@@ -53,11 +53,18 @@ No line wrapping, spacing rules, configuration, cache or XML support yet.
 
 ## Development
 
+See [engineering rules](AGENTS.md).
+
 ```sh
+python scripts/test_architecture.py
+python scripts/check_architecture.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+CI enforces direct dependency boundaries and inherited workspace lints.
+Track the remaining architecture and formatter work in [issues](https://github.com/CSharp-RU/pretty/issues).
 
 CI builds on Windows, Linux and macOS (x64 and ARM64), assembles a NuGet
 package and tests the installed command on each platform. No publishing job.

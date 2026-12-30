@@ -1,5 +1,9 @@
 //! Conservative C# indentation printer. Never rewrites tokens.
-use tree_sitter::{Node, Parser, Tree};
+mod parser;
+mod printer;
+mod validation;
+
+use tree_sitter::Parser;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum FormatError {
@@ -28,22 +32,9 @@ pub struct Formatter {
 
 impl Formatter {
     pub fn new() -> Result<Self, FormatError> {
-        let mut parser = Parser::new();
-        parser
-            .set_language(&tree_sitter_c_sharp::LANGUAGE.into())
-            .map_err(|_| FormatError::ParserUnavailable)?;
-        Ok(Self { parser })
-    }
-
-    fn parse(&mut self, source: &str) -> Result<Tree, FormatError> {
-        let tree = self
-            .parser
-            .parse(source, None)
-            .ok_or(FormatError::ParserUnavailable)?;
-        if tree.root_node().has_error() {
-            return Err(FormatError::InvalidSyntax);
-        }
-        Ok(tree)
+        Ok(Self {
+            parser: parser::new()?,
+        })
     }
 
     pub fn format(&mut self, source: &str) -> Result<String, FormatError> {
@@ -59,89 +50,19 @@ impl Formatter {
         {
             return Err(FormatError::UnsupportedDirective);
         }
-        let tree = self.parse(input)?;
-        let original = tokens(tree.root_node());
-        let formatted = print(input, &original);
+        let tree = parser::parse(&mut self.parser, input)?;
+        let original = parser::tokens(tree.root_node());
+        let formatted = printer::print(input, &original);
         if formatted != input {
-            let reparsed = self.parse(&formatted)?;
-            let result = tokens(reparsed.root_node());
-            if tree.root_node().to_sexp() != reparsed.root_node().to_sexp()
-                || !original.iter().zip(&result).all(|(a, b)| {
-                    a.kind() == b.kind() && input[a.byte_range()] == formatted[b.byte_range()]
-                })
-                || original.len() != result.len()
-            {
-                return Err(FormatError::ChangedSyntax);
-            }
+            let reparsed = parser::parse(&mut self.parser, &formatted)?;
+            validation::ensure_equivalent(input, &tree, &original, &formatted, &reparsed)?;
         }
         Ok(format!("{bom}{formatted}"))
     }
 }
 
-// String contents (including raw/interpolated/verbatim strings) and comments
-// are opaque. Never edit whitespace inside any of these nodes.
-fn tokens(root: Node<'_>) -> Vec<Node<'_>> {
-    let mut result = Vec::new();
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        let kind = node.kind();
-        if node.child_count() == 0
-            || kind.contains("string")
-            || kind.contains("comment")
-            || kind == "character_literal"
-        {
-            result.push(node);
-        } else {
-            for index in (0..node.child_count()).rev() {
-                if let Some(child) = node.child(index) {
-                    stack.push(child);
-                }
-            }
-        }
-    }
-    result
-}
-
-fn print(input: &str, tokens: &[Node<'_>]) -> String {
-    let mut output = String::with_capacity(input.len());
-    let mut end = 0;
-    let mut depth = 0usize;
-
-    for token in tokens {
-        let range = token.byte_range();
-        let gap = &input[end..range.start];
-        let text = &input[range.clone()];
-        if token.kind() == "}" {
-            depth = depth.saturating_sub(1);
-        }
-
-        // Only replace horizontal whitespace at a physical line start.
-        // Preserve all other trivia, including blank lines and inline spacing.
-        let prefix = gap.rfind('\n').map(|index| index + 1);
-        let line_start = prefix.or_else(|| (end == 0).then_some(0));
-        if let Some(start) = line_start {
-            if gap[start..].bytes().all(|b| matches!(b, b' ' | b'\t')) {
-                output.push_str(&gap[..start]);
-                for _ in 0..depth {
-                    output.push_str("    ");
-                }
-            } else {
-                output.push_str(gap);
-            }
-        } else {
-            output.push_str(gap);
-        }
-        output.push_str(text);
-        if token.kind() == "{" {
-            depth += 1;
-        }
-        end = range.end;
-    }
-    output.push_str(&input[end..]);
-    output
-}
-
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

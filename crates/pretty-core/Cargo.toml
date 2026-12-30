@@ -8,3 +8,6 @@ repository.workspace = true
 [dependencies]
 tree-sitter.workspace = true
 tree-sitter-c-sharp.workspace = true
+
+[lints]
+workspace = true

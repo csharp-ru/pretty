@@ -9,6 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  architecture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: python scripts/test_architecture.py
+      - run: python scripts/check_architecture.py
+
   native:
     strategy:
       fail-fast: false
@@ -37,7 +45,7 @@ jobs:
           if-no-files-found: error
 
   package:
-    needs: native
+    needs: [native, architecture]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
