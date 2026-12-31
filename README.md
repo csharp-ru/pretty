@@ -67,7 +67,8 @@ CI enforces direct dependency boundaries and inherited workspace lints.
 Track the remaining architecture and formatter work in [issues](https://github.com/CSharp-RU/pretty/issues).
 
 CI builds on Windows, Linux and macOS (x64 and ARM64), assembles a NuGet
-package and tests the installed command on each platform. No publishing job.
+package and tests the installed command on each platform. Publishing is manual and
+blocked until every check succeeds.
 
 To test a host-only package locally (example: Linux x64):
 
@@ -80,6 +81,21 @@ python scripts/smoke-package.py artifacts/packages
 
 Such a local package contains only the staged binary. The CI package must
 include all six binaries.
+
+## Publishing
+
+One-time setup: [NuGet Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing).
+
+- Repository owner: `CSharp-RU`, repository: `pretty`.
+- Workflow file: `release.yml`, environment: `nuget`.
+- Scope: new package and new versions, restricted to `dotnet-pretty`.
+- Create the GitHub environment `nuget`, restrict deployment to `main` and
+  add the environment secret `NUGET_USER` (NuGet profile name, not email).
+
+Set the same version in Cargo.toml and Pretty.Tool.csproj. Run
+**Publish to NuGet** from Actions on `main`. It runs the complete CI matrix
+and pushes the exact tested package using a short-lived OIDC credential.
+No release is published from a pull request.
 
 ## Benchmarks
 

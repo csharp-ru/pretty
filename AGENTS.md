@@ -32,6 +32,7 @@ Pretty is a native C# formatter, not a compiler. Preserve correctness before opt
 ```sh
 python scripts/test_architecture.py
 python scripts/check_architecture.py
+python scripts/test_release_metadata.py
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
