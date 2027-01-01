@@ -73,13 +73,18 @@ jobs:
           if-no-files-found: error
 
   smoke:
+    # Preserve existing status-check names while moving the macOS ARM64 smoke lane.
+    name: smoke (${{ matrix.os == 'macos-26' && 'macos-15' || matrix.os }})
     needs: package
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-26, windows-2025, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Verify macOS ARM64 runner
+        if: matrix.os == 'macos-26'
+        run: test "$(uname -m)" = arm64
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
