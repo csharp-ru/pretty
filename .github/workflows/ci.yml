@@ -94,3 +94,39 @@ jobs:
           name: nuget-package
           path: artifacts/packages
       - run: python scripts/smoke-package.py artifacts/packages
+
+  quality:
+    name: Pretty Quality Gate
+    needs: [architecture, native, package, smoke]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Require every upstream check
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-x64
+          path: candidate
+      - run: chmod +x candidate/pretty
+      - run: dotnet run --project tests/Quality -c Release -- "$PWD/candidate/pretty"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          fetch-depth: 2
+          path: baseline
+          persist-credentials: false
+      - name: Build baseline on the same runner
+        working-directory: baseline
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then git checkout --detach HEAD^; fi
+          cargo +stable build --release --locked --target x86_64-unknown-linux-gnu
+      - name: Compare paired check-mode timings
+        run: python scripts/performance_gate.py baseline/target/x86_64-unknown-linux-gnu/release/pretty candidate/pretty

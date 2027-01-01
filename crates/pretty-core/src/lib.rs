@@ -1,4 +1,5 @@
 //! Conservative C# indentation printer. Never rewrites tokens.
+pub mod document;
 mod parser;
 mod printer;
 mod validation;
