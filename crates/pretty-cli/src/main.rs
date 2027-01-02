@@ -19,6 +19,9 @@ struct Args {
     /// Write changes (the default).
     #[arg(long)]
     write: bool,
+    /// Preview long return queries on stdout. Never write files.
+    #[arg(long, conflicts_with_all = ["write", "check"])]
+    preview_linq: bool,
     /// C# files or directories.
     #[arg(default_value = ".")]
     paths: Vec<PathBuf>,
@@ -99,6 +102,19 @@ fn process(path: &Path, check: bool, formatter: &mut Formatter) -> Result<bool, 
     Ok(true)
 }
 
+fn preview(files: &[PathBuf]) -> Result<(), String> {
+    let [file] = files else {
+        return Err("--preview-linq requires one C# file".to_owned());
+    };
+    let input = fs::read_to_string(file).map_err(|e| e.to_string())?;
+    let output = Formatter::new()
+        .and_then(|mut f| f.preview_linq(&input))
+        .map_err(|e| e.to_string())?;
+    io::stdout()
+        .write_all(output.as_bytes())
+        .map_err(|e| e.to_string())
+}
+
 fn main() -> ExitCode {
     let args = Args::parse();
     let files = match discover(&args.paths) {
@@ -108,6 +124,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if args.preview_linq {
+        return match preview(&files) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("pretty: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
     let results: Vec<_> = files
         .par_iter()
         .map_init(Formatter::new, |formatter, path| match formatter {

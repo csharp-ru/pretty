@@ -59,6 +59,37 @@ foreach (var mutation in new[] {
 var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".cs");
 try
 {
+    string Preview(string input)
+    {
+        File.WriteAllText(path, input);
+        using var process = Process.Start(new ProcessStartInfo(args[0]) {
+            ArgumentList = { "--preview-linq", path }, UseShellExecute = false,
+            RedirectStandardOutput = true })!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0 || File.ReadAllText(path) != input)
+            throw new Exception("Preview failed or wrote to disk");
+        return output;
+    }
+
+    const string chain = "values.Where(value => value > 0).OrderBy(value => value).Select(value => System.Math.Abs(value).ToString()).First()";
+    foreach (var eol in new[] { "\n", "\r\n" })
+    {
+        var query = ("using System.Linq;\npublic class Fixture {\npublic static string Run() {\n" +
+            "    int[] values = { 3, 1, 2 };\n    return " + chain + ";\n}\n}\n").Replace("\n", eol);
+        var expected = query;
+        foreach (var method in new[] { ".Where", ".OrderBy", ".Select", ".First" })
+            expected = expected.Replace(method, eol + "        " + method);
+        if (Preview(query) != expected || Preview(expected) != expected || !Equivalent(query, expected))
+            throw new Exception("LINQ layout or behavior mismatch");
+        foreach (var other in new[] { "values.Select(x => x.ToString()).First()",
+            chain.Replace(".Select", "/* keep */.Select"), "string.Concat(" + chain + ")" })
+        {
+            var untouched = query.Replace(chain, other);
+            if (Preview(untouched) != untouched) throw new Exception("Unexpected preview change");
+        }
+    }
+
     void Format(int expected)
     {
         using var process = Process.Start(new ProcessStartInfo(args[0]) {
