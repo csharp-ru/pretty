@@ -125,8 +125,20 @@ jobs:
         run: |
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then git checkout --detach HEAD^; fi
           cargo +stable build --release --locked --target x86_64-unknown-linux-gnu
+      - run: python scripts/test_performance_gate.py
       - name: Compare paired check-mode timings
-        run: python scripts/performance_gate.py baseline/target/x86_64-unknown-linux-gnu/release/pretty target/x86_64-unknown-linux-gnu/release/pretty
+        id: timing
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export BASE_SHA="$(git -C baseline rev-parse HEAD)"
+          python scripts/performance_gate.py baseline/target/x86_64-unknown-linux-gnu/release/pretty target/x86_64-unknown-linux-gnu/release/pretty "$RUNNER_TEMP/performance.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.timing.outcome != 'skipped'
+        with:
+          name: performance-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/performance.json
+          if-no-files-found: error
 
   quality:
     name: Pretty Quality Gate
