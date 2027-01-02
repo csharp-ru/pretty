@@ -1,3 +1,4 @@
+use crate::document::{emit, Doc};
 use tree_sitter::Node;
 
 pub(crate) fn print(input: &str, tokens: &[Node<'_>]) -> String {
@@ -17,19 +18,18 @@ pub(crate) fn print(input: &str, tokens: &[Node<'_>]) -> String {
         // Preserve all other trivia, including blank lines and inline spacing.
         let prefix = gap.rfind('\n').map(|index| index + 1);
         let line_start = prefix.or_else(|| (end == 0).then_some(0));
+        let mut indent = 0;
         if let Some(start) = line_start {
             if gap[start..].bytes().all(|b| matches!(b, b' ' | b'\t')) {
                 output.push_str(&gap[..start]);
-                for _ in 0..depth {
-                    output.push_str("    ");
-                }
+                indent = depth;
             } else {
                 output.push_str(gap);
             }
         } else {
             output.push_str(gap);
         }
-        output.push_str(text);
+        emit(&mut output, Doc::Text(text), indent);
         if token.kind() == "{" {
             depth += 1;
         }

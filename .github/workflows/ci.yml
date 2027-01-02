@@ -20,6 +20,8 @@ jobs:
       - run: python scripts/test_release_metadata.py
 
   native:
+    # Keep the existing required check name, as in the smoke matrix.
+    name: native (${{ matrix.os == 'macos-26' && 'macos-15' || matrix.os }}, ${{ matrix.rid }}, ${{ matrix.target }})
     strategy:
       fail-fast: false
       matrix:
@@ -27,12 +29,15 @@ jobs:
           - { os: ubuntu-24.04, rid: linux-x64, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-24.04-arm, rid: linux-arm64, target: aarch64-unknown-linux-gnu }
           - { os: macos-15-intel, rid: osx-x64, target: x86_64-apple-darwin }
-          - { os: macos-15, rid: osx-arm64, target: aarch64-apple-darwin }
+          - { os: macos-26, rid: osx-arm64, target: aarch64-apple-darwin }
           - { os: windows-2025, rid: win-x64, target: x86_64-pc-windows-msvc }
           - { os: windows-11-arm, rid: win-arm64, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Verify macOS ARM64 runner
+        if: matrix.os == 'macos-26'
+        run: test "$(uname -m)" = arm64
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - run: rustup target add --toolchain stable ${{ matrix.target }}
       - run: cargo +stable fmt --all -- --check
@@ -94,3 +99,43 @@ jobs:
           name: nuget-package
           path: artifacts/packages
       - run: python scripts/smoke-package.py artifacts/packages
+
+  regression:
+    name: CSharp semantics and performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build candidate
+        run: cargo +stable build --release --locked --target x86_64-unknown-linux-gnu
+      - run: dotnet run --project tests/Quality -c Release -- "$PWD/target/x86_64-unknown-linux-gnu/release/pretty"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          fetch-depth: 2
+          path: baseline
+          persist-credentials: false
+      - name: Build baseline on the same runner
+        working-directory: baseline
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then git checkout --detach HEAD^; fi
+          cargo +stable build --release --locked --target x86_64-unknown-linux-gnu
+      - name: Compare paired check-mode timings
+        run: python scripts/performance_gate.py baseline/target/x86_64-unknown-linux-gnu/release/pretty target/x86_64-unknown-linux-gnu/release/pretty
+
+  quality:
+    name: Pretty Quality Gate
+    needs: [architecture, native, package, smoke, regression]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Require every upstream check
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
