@@ -22,6 +22,15 @@ cargo build --release --locked
 ./target/release/pretty --check src/
 ```
 
+### Experimental LINQ preview
+
+`dotnet pretty --preview-linq Example.cs` prints a single file to stdout without writing.
+It wraps single-line return chains over 120 characters before each member call.
+At least two calls and a Where, Select, SelectMany, OrderBy or GroupBy name are required.
+Matching uses syntax only. Nested calls stay intact. Comments, tab-indented returns,
+query comprehension syntax and already multiline statements are outside this preview.
+Review before applying manually. Added lines can change caller information in C#.
+
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success / already formatted |

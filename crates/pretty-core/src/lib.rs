@@ -1,5 +1,6 @@
 //! Conservative C# indentation printer. Never rewrites tokens.
 pub mod document;
+mod linq;
 mod parser;
 mod printer;
 mod validation;
@@ -39,6 +40,16 @@ impl Formatter {
     }
 
     pub fn format(&mut self, source: &str) -> Result<String, FormatError> {
+        self.run(source, false)
+    }
+
+    /// Preview query wrapping without changing existing indentation.
+    /// New lines can affect compiler-provided caller information.
+    pub fn preview_linq(&mut self, source: &str) -> Result<String, FormatError> {
+        self.run(source, true)
+    }
+
+    fn run(&mut self, source: &str, preview: bool) -> Result<String, FormatError> {
         // Preserve BOM and all original line endings.
         let (bom, input) = match source.strip_prefix('\u{feff}') {
             Some(input) => ("\u{feff}", input),
@@ -53,7 +64,11 @@ impl Formatter {
         }
         let tree = parser::parse(&mut self.parser, input)?;
         let original = parser::tokens(tree.root_node());
-        let formatted = printer::print(input, &original);
+        let formatted = if preview {
+            linq::preview(input, &original)
+        } else {
+            printer::print(input, &original)
+        };
         if formatted != input {
             let reparsed = parser::parse(&mut self.parser, &formatted)?;
             validation::ensure_equivalent(input, &tree, &original, &formatted, &reparsed)?;
